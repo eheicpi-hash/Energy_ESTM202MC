@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Energy Monitor</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.2"></script>
+
+  <style>
+    :root{
+      --bg:#f6f8fc; --card:#fff; --text:#0f172a; --muted:#475569;
+      --border:rgba(15,23,42,.10); --shadow:0 10px 30px rgba(15,23,42,.08);
+    }
+    body{
+      background: radial-gradient(1200px 600px at 20% 0%, rgba(99,102,241,.12), transparent 55%),
+                  radial-gradient(900px 500px at 90% 10%, rgba(34,197,94,.10), transparent 60%),
+                  var(--bg);
+      color:var(--text);
+    }
+    .card{ background:var(--card); border:1px solid var(--border); box-shadow:var(--shadow); border-radius:16px; }
+    .muted{ color:var(--muted); }
+    .pill{ border:1px solid var(--border); background:rgba(15,23,42,.03); border-radius:999px; padding:.35rem .6rem; }
+    .kpi{ font-size:1.9rem; font-weight:800; }
+    .kpi-badge{
+      font-weight:800; padding:.25rem .6rem; border-radius:999px;
+      background:rgba(99,102,241,.10); border:1px solid rgba(99,102,241,.20); color:#1e293b;
+    }
+    .status{
+      font-weight:700; padding:.2rem .55rem; border-radius:999px; border:1px solid transparent;
+      display:inline-flex; gap:.35rem; align-items:center;
+    }
+    .status .dot{ width:8px; height:8px; border-radius:50%; display:inline-block; }
+    .online{ background:rgba(16,185,129,.10); border-color:rgba(16,185,129,.25); color:#065f46; }
+    .online .dot{ background:#10b981; }
+    .offline{ background:rgba(239,68,68,.10); border-color:rgba(239,68,68,.25); color:#7f1d1d; }
+    .offline .dot{ background:#ef4444; }
+
+    input, select{ background:#fff !important; border:1px solid var(--border) !important; color:var(--text) !important; border-radius:12px !important; }
+    .btn-soft{ background:rgba(15,23,42,.04); border:1px solid var(--border); color:var(--text); border-radius:12px; }
+    .btn-soft:hover{ background:rgba(15,23,42,.08); }
+    table{ color:var(--text) !important; } thead th{ color:var(--muted) !important; }
+  </style>
+</head>
+
+<body>
+<div class="container py-4">
+
+  <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between mb-4">
+    <div>
+      <div class="d-flex align-items-center gap-2">
+        <h2 class="m-0">Energy Monitor</h2>
+        <span class="pill small">Live • Stable</span>
+      </div>
+      <div class="muted small mt-1">
+        Dernière mise à jour: <span id="last-update">—</span>
+        <span class="ms-2" id="onlineBadge"></span>
+      </div>
+    </div>
+
+    <div class="d-flex gap-2 align-items-center">
+      <button class="btn btn-soft" id="btn-live">Live</button>
+      <button class="btn btn-primary" id="btn-apply">Appliquer filtre</button>
+    </div>
+  </div>
+
+  <div class="card p-3 mb-4">
+    <div class="row g-3 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label muted">Mode</label>
+        <select class="form-select" id="mode">
+          <option value="live" selected>Live</option>
+          <option value="day">Jour</option>
+          <option value="range">Plage horaire</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label muted">Jour</label>
+        <input type="date" class="form-control" id="filter-day">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label muted">Début</label>
+        <input type="datetime-local" class="form-control" id="filter-start">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label muted">Fin</label>
+        <input type="datetime-local" class="form-control" id="filter-end">
+      </div>
+      <!-- <div class="col-12 muted small">
+        Conseil UX: utilise <b>Mode</b> pour éviter les filtres incohérents.
+      </div> -->
+    </div>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-md-3">
+      <div class="card p-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Tension</div>
+          <div class="kpi-badge"><span id="kpi-v-mini">—</span> V</div>
+        </div>
+        <div class="kpi mt-2"><span id="kpi-v">—</span> <span class="muted fs-6">V</span></div>
+        <div class="muted small">Stabilité: <span id="kpi-v-stab">—</span></div>
+        <div style="height:55px" id="sp-v"></div>
+      </div>
+    </div>
+
+    <div class="col-md-3">
+      <div class="card p-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Courant</div>
+          <div class="kpi-badge"><span id="kpi-i-mini">—</span> A</div>
+        </div>
+        <div class="kpi mt-2"><span id="kpi-i">—</span> <span class="muted fs-6">A</span></div>
+        <div class="muted small">Pic: <span id="kpi-i-peak">—</span></div>
+        <div style="height:55px" id="sp-i"></div>
+      </div>
+    </div>
+
+    <div class="col-md-3">
+      <div class="card p-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Puissance</div>
+          <div class="kpi-badge"><span id="kpi-p-mini">—</span> W</div>
+        </div>
+        <div class="kpi mt-2"><span id="kpi-p">—</span> <span class="muted fs-6">W</span></div>
+        <div class="muted small">Moyenne: <span id="kpi-p-avg">—</span></div>
+        <div style="height:55px" id="sp-p"></div>
+      </div>
+    </div>
+
+    <div class="col-md-3">
+      <div class="card p-3">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Duty</div>
+          <div class="kpi-badge"><span id="kpi-d-mini">—</span> %</div>
+        </div>
+        <div class="kpi mt-2"><span id="kpi-d">—</span> <span class="muted fs-6">%</span></div>
+        <div class="muted small">Tendance: <span id="kpi-d-trend">—</span></div>
+        <div style="height:55px" id="sp-d"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-8">
+      <div class="card p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div>
+            <div class="fw-semibold">Courbes</div>
+            <!-- <div class="muted small">Stable: on ajoute seulement le dernier point (pas de reset).</div> -->
+          </div>
+          <div class="pill small">Points: <span id="points-count">0</span></div>
+        </div>
+        <div id="mainChart"></div>
+        <div class="mt-2" id="brushChart"></div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card p-3 h-100">
+        <div class="fw-semibold mb-2">Dernières mesures</div>
+        <!-- <div class="muted small mb-3">Si l’ESP est OFF, ça ne doit plus “dupliquer”.</div> -->
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Heure</th><th>V</th><th>A</th><th>W</th><th>%</th></tr></thead>
+            <tbody id="last-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const MAX_POINTS = 300;
+const LIVE_INTERVAL = 2000;
+const OFFLINE_AFTER_MS = 10000;
+
+let liveTimer = null;
+let mainChart = null;
+let brushChart = null;
+let sp = {};
+let seriesData = { v:[], i:[], p:[], d:[] };
+
+let lastPointId = null;  // ✅ anti duplication fiable
+let lastSeenMs = null;   // pour OFFLINE
+
+function r2(x){ if(x===null||x===undefined||Number.isNaN(x)) return null; return Math.round(x*100)/100; }
+function toMs(iso){ return new Date(iso).getTime(); }
+
+function setOnlineBadge(isOnline){
+  const el = document.getElementById("onlineBadge");
+  if(isOnline){
+    el.innerHTML = `<span class="status online"><span class="dot"></span>ONLINE</span>`;
+  }else{
+    el.innerHTML = `<span class="status offline"><span class="dot"></span>OFFLINE</span>`;
+  }
+}
+
+function updateOnlineFromLast(last){
+  const now = Date.now();
+  const t = toMs(last.t);
+  lastSeenMs = t;
+  setOnlineBadge((now - t) <= OFFLINE_AFTER_MS);
+}
+setInterval(()=>{ // si plus de nouveaux points, ça bascule OFFLINE automatiquement
+  if(lastSeenMs === null) return;
+  setOnlineBadge((Date.now() - lastSeenMs) <= OFFLINE_AFTER_MS);
+}, 1000);
+
+function stats(arr){
+  const xs = arr.filter(x => x !== null && x !== undefined && !Number.isNaN(x));
+  if(!xs.length) return {min:null,max:null,avg:null,last:null};
+  const sum = xs.reduce((a,b)=>a+b,0);
+  return { min: Math.min(...xs), max: Math.max(...xs), avg: sum/xs.length, last: xs[xs.length-1] };
+}
+
+function updateKpiLabels(last){
+  document.getElementById("kpi-v-mini").textContent = r2(last.v) ?? "—";
+  document.getElementById("kpi-i-mini").textContent = r2(last.i) ?? "—";
+  document.getElementById("kpi-p-mini").textContent = r2(last.p) ?? "—";
+  document.getElementById("kpi-d-mini").textContent = r2(last.d) ?? "—";
+
+  document.getElementById("kpi-v").textContent = r2(last.v) ?? "—";
+  document.getElementById("kpi-i").textContent = r2(last.i) ?? "—";
+  document.getElementById("kpi-p").textContent = r2(last.p) ?? "—";
+  document.getElementById("kpi-d").textContent = r2(last.d) ?? "—";
+
+  document.getElementById("last-update").textContent = new Date(last.t).toLocaleString();
+  updateOnlineFromLast(last);
+}
+
+function updateKpiStats(series){
+  const vS = stats(series.map(p=>p.v));
+  const iS = stats(series.map(p=>p.i));
+  const pS = stats(series.map(p=>p.p));
+  const dS = stats(series.map(p=>p.d));
+
+  const stab = (vS.max!==null) ? r2(vS.max - vS.min) : null;
+  document.getElementById("kpi-v-stab").textContent = stab!==null ? `${stab} V` : "—";
+  document.getElementById("kpi-i-peak").textContent = iS.max!==null ? `${r2(iS.max)} A` : "—";
+  document.getElementById("kpi-p-avg").textContent = pS.avg!==null ? `${r2(pS.avg)} W` : "—";
+
+  if (dS.avg !== null && dS.last !== null){
+    const delta = dS.last - dS.avg;
+    document.getElementById("kpi-d-trend").textContent = delta >= 0 ? `↑ +${r2(delta)}` : `↓ ${r2(delta)}`;
+  } else document.getElementById("kpi-d-trend").textContent = "—";
+}
+
+function renderTableFromSeries(series){
+  const last10 = series.slice(-10).reverse();
+  document.getElementById("last-rows").innerHTML = last10.map(p=>{
+    const t = new Date(p.t).toLocaleTimeString();
+    return `<tr>
+      <td class="muted">${t}</td>
+      <td>${r2(p.v) ?? "—"}</td>
+      <td>${r2(p.i) ?? "—"}</td>
+      <td>${r2(p.p) ?? "—"}</td>
+      <td>${r2(p.d) ?? "—"}</td>
+    </tr>`;
+  }).join("");
+}
+
+function initSparklines(series){
+  const sparkOpts = (data) => ({
+    chart: { type:'area', height: 55, sparkline:{enabled:true}, animations:{enabled:false} },
+    stroke: { curve:'smooth', width:2 },
+    fill: { opacity: .25 },
+    tooltip: { enabled: false },
+    series: [{ data }]
+  });
+
+  const v = series.map(p=>p.v);
+  const i = series.map(p=>p.i);
+  const p = series.map(p=>p.p);
+  const d = series.map(p=>p.d);
+
+  if(!sp.v){ sp.v = new ApexCharts(document.querySelector("#sp-v"), sparkOpts(v)); sp.v.render(); }
+  else sp.v.updateSeries([{data:v}], false);
+
+  if(!sp.i){ sp.i = new ApexCharts(document.querySelector("#sp-i"), sparkOpts(i)); sp.i.render(); }
+  else sp.i.updateSeries([{data:i}], false);
+
+  if(!sp.p){ sp.p = new ApexCharts(document.querySelector("#sp-p"), sparkOpts(p)); sp.p.render(); }
+  else sp.p.updateSeries([{data:p}], false);
+
+  if(!sp.d){ sp.d = new ApexCharts(document.querySelector("#sp-d"), sparkOpts(d)); sp.d.render(); }
+  else sp.d.updateSeries([{data:d}], false);
+}
+
+function trimToMax(){
+  ["v","i","p","d"].forEach(k=>{
+    if(seriesData[k].length > MAX_POINTS) seriesData[k] = seriesData[k].slice(-MAX_POINTS);
+  });
+}
+
+function initChartsOnce(initialSeries){
+  seriesData.v = initialSeries.map(x => [toMs(x.t), x.v]);
+  seriesData.i = initialSeries.map(x => [toMs(x.t), x.i]);
+  seriesData.p = initialSeries.map(x => [toMs(x.t), x.p]);
+  seriesData.d = initialSeries.map(x => [toMs(x.t), x.d]);
+
+  const common = {
+    chart: { animations:{enabled:false}, foreColor:'#475569' },
+    stroke: { curve:'smooth', width:2 },
+    dataLabels: { enabled:false },
+    markers: { size:0 },
+    xaxis: { type:'datetime' },
+    tooltip: { shared:true },
+    grid: { borderColor:'rgba(15,23,42,.08)' },
+    legend: { position:'top' }
+  };
+
+  mainChart = new ApexCharts(document.querySelector("#mainChart"), {
+    ...common,
+    chart: { ...common.chart, id:'main', type:'line', height:360, toolbar:{show:true}, zoom:{enabled:true} },
+    series: [
+      { name:'Tension (V)', data: seriesData.v },
+      { name:'Courant (A)', data: seriesData.i },
+      { name:'Puissance (W)', data: seriesData.p },
+      { name:'Duty (%)', data: seriesData.d },
+    ]
+  });
+
+  brushChart = new ApexCharts(document.querySelector("#brushChart"), {
+    ...common,
+    chart: { ...common.chart, id:'brush', type:'area', height:120, toolbar:{show:false},
+             brush:{target:'main', enabled:true}, selection:{enabled:true} },
+    series: [{ name:'Puissance (W)', data: seriesData.p }],
+    yaxis: { labels: { show:false } }
+  });
+
+  mainChart.render();
+  brushChart.render();
+}
+
+function appendPoint(last){
+  const t = toMs(last.t);
+  seriesData.v.push([t,last.v]);
+  seriesData.i.push([t,last.i]);
+  seriesData.p.push([t,last.p]);
+  seriesData.d.push([t,last.d]);
+  trimToMax();
+
+  document.getElementById("points-count").textContent = seriesData.v.length;
+
+  mainChart.updateSeries([
+    { name:'Tension (V)', data: seriesData.v },
+    { name:'Courant (A)', data: seriesData.i },
+    { name:'Puissance (W)', data: seriesData.p },
+    { name:'Duty (%)', data: seriesData.d },
+  ], false);
+
+  brushChart.updateSeries([{ name:'Puissance (W)', data: seriesData.p }], false);
+
+  // sparklines derniers 40
+  const miniSeries = seriesData.v.slice(-40).map((_,idx)=>({
+    v: seriesData.v.slice(-40)[idx][1],
+    i: seriesData.i.slice(-40)[idx][1],
+    p: seriesData.p.slice(-40)[idx][1],
+    d: seriesData.d.slice(-40)[idx][1]
+  }));
+  initSparklines(miniSeries.map(x=>({v:x.v,i:x.i,p:x.p,d:x.d})));
+}
+
+function stopLive(){ if(liveTimer) clearInterval(liveTimer); liveTimer = null; }
+
+async function startLive(){
+  stopLive();
+  document.getElementById("mode").value = "live";
+
+  const res = await fetch("/api/latest/?limit=120");
+  const json = await res.json();
+  const series = json.series || [];
+
+  if(!mainChart) initChartsOnce(series);
+
+  // dernière valeur
+  if(json.last){
+    updateKpiLabels(json.last);
+    lastPointId = json.last.id; // ✅ base anti-duplication
+  }
+  updateKpiStats(series);
+  renderTableFromSeries(series);
+  initSparklines(series.slice(-40));
+  document.getElementById("points-count").textContent = series.length;
+
+  liveTimer = setInterval(async ()=>{
+    const r = await fetch("/api/latest/?limit=1");
+    const j = await r.json();
+    if(!j.last) return;
+
+    // ✅ anti duplication: si ESP OFF, last.id ne change pas → on n’ajoute pas
+    if(j.last.id === lastPointId) {
+      updateKpiLabels(j.last); // on peut garder l’affichage + status OFFLINE géré par timer
+      return;
+    }
+    lastPointId = j.last.id;
+
+    updateKpiLabels(j.last);
+    appendPoint(j.last);
+
+    // reconstruire une série "courte" pour stats/table (depuis seriesData)
+    const currentSeries = seriesData.v.map((_,idx)=>({
+      t: new Date(seriesData.v[idx][0]).toISOString(),
+      v: seriesData.v[idx][1],
+      i: seriesData.i[idx][1],
+      p: seriesData.p[idx][1],
+      d: seriesData.d[idx][1],
+    }));
+    updateKpiStats(currentSeries.slice(-120));
+    renderTableFromSeries(currentSeries);
+  }, LIVE_INTERVAL);
+}
+
+async function loadFiltered(){
+  stopLive();
+  const mode = document.getElementById("mode").value;
+  const day = document.getElementById("filter-day").value;
+  const start = document.getElementById("filter-start").value;
+  const end = document.getElementById("filter-end").value;
+
+  let url = null;
+  if(mode === "day"){
+    if(!day){ alert("Choisis un jour."); return; }
+    url = `/api/timeseries/?day=${encodeURIComponent(day)}`;
+  } else if(mode === "range"){
+    if(!(start && end)){ alert("Choisis début et fin."); return; }
+    url = `/api/timeseries/?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`;
+  } else {
+    await startLive();
+    return;
+  }
+
+  const res = await fetch(url);
+  const json = await res.json();
+  if(json.error){ alert(json.error); return; }
+
+  const series = json.series || [];
+  if(!series.length){ alert("Aucune donnée."); return; }
+
+  // reset data arrays from filter result
+  seriesData.v = series.map(x => [toMs(x.t), x.v]);
+  seriesData.i = series.map(x => [toMs(x.t), x.i]);
+  seriesData.p = series.map(x => [toMs(x.t), x.p]);
+  seriesData.d = series.map(x => [toMs(x.t), x.d]);
+  trimToMax();
+
+  const last = series[series.length-1];
+  if(last){
+    updateKpiLabels(last);
+    updateKpiStats(series);
+    renderTableFromSeries(series);
+    initSparklines(series.slice(-40));
+  }
+  document.getElementById("points-count").textContent = seriesData.v.length;
+
+  mainChart.updateSeries([
+    { name:'Tension (V)', data: seriesData.v },
+    { name:'Courant (A)', data: seriesData.i },
+    { name:'Puissance (W)', data: seriesData.p },
+    { name:'Duty (%)', data: seriesData.d },
+  ], true);
+
+  brushChart.updateSeries([{ name:'Puissance (W)', data: seriesData.p }], true);
+}
+
+document.getElementById("btn-live").addEventListener("click", startLive);
+document.getElementById("btn-apply").addEventListener("click", loadFiltered);
+
+document.getElementById("mode").addEventListener("change", (e)=>{
+  const m = e.target.value;
+  document.getElementById("filter-day").disabled = (m !== "day");
+  document.getElementById("filter-start").disabled = (m !== "range");
+  document.getElementById("filter-end").disabled = (m !== "range");
+  if(m === "live") startLive();
+});
+
+document.getElementById("filter-day").disabled = true;
+document.getElementById("filter-start").disabled = true;
+document.getElementById("filter-end").disabled = true;
+
+startLive();
+</script>
+</body>
+</html>
